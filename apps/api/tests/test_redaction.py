@@ -194,3 +194,58 @@ def test_tc_27_6_runner_counts_pii_leaks(tmp_path: Path, monkeypatch: pytest.Mon
     task = card["tasks"]["intake.extract.v1"]
     assert task["pii_leaks"] == 2 and task["pii_leak_case_ids"] == ["PII-1"]
     assert not task["passed"] and not card["passed"]
+
+
+# AC-27.9 to AC-27.15 (Improvement Plan section 3 probes) -------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "forbidden"),
+    [
+        ("My name is Ahmed Al Mansoori and I am 34", ("Ahmed", "Mansoori")),
+        ("my name is ahmed al mansoori", ("ahmed", "mansoori")),
+        ("I'm Ahmed, 34 years old", ("Ahmed",)),
+        ("This is Khalid Hassan from Al Ain", ("Khalid", "Hassan")),
+        ("I was born on 12 March 1990", ("March", "1990")),
+        ("born in 1990 and I quit smoking", ("1990",)),
+        ("My wife Fatima and I have tried for 2 years", ("Fatima",)),
+        ("I work at ADNOC as a pilot", ("ADNOC", "pilot")),
+        (
+            "Dr Khan at Cleveland Clinic Abu Dhabi said my count was low",
+            ("Khan", "Cleveland", "Abu Dhabi"),
+        ),
+    ],
+)
+def test_tc_27_9_to_13_improvement_plan_probes_have_no_pii_leak(
+    text: str, forbidden: tuple[str, ...]
+) -> None:
+    redacted = redact(text)
+    for token in forbidden:
+        assert token not in redacted.text, f"Leaked {token!r} in {redacted.text!r}"
+    assert redacted.count >= 1
+
+
+def test_tc_27_11_ages_and_durations_are_preserved() -> None:
+    res = redact("My wife Fatima and I have tried for 2 years, I am 34")
+    assert "2 years" in res.text
+    assert "34" in res.text
+    assert "Fatima" not in res.text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "email ahmed.m at gmail dot com",
+        "reach me at @ahmed_m",
+    ],
+)
+def test_tc_27_12_obfuscated_emails_and_handles_are_blocked(text: str) -> None:
+    found = check(decode(text))
+    assert found is not None
+    assert found.value == "TEXT_CONTAINS_CONTACT_DETAILS"
+
+
+def test_tc_27_15_call_me_at_does_not_redact_function_word() -> None:
+    assert check(decode("Call me at 050 123 4567")) is not None
+    redacted = redact("Call me at 050 123 4567")
+    assert "[NAME]" not in redacted.text

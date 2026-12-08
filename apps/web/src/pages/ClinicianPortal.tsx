@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { ModelRunsSummary } from '../api/client';
+import type { ModelRunsSummary, TrackingTimeline } from '../api/client';
 import { api, type NavigationFunnel } from '../api/client';
 import { MockBadge } from '../components/MockBadge';
+import { DelayedFlagNote, SimulationBanner } from '../components/SimulationBanner';
+import { delayedFlagText, SIMULATED_REVIEW_BANNER } from './reviewFlowModel';
 import questionCatalogue from '../../../../catalogue/questions.draft-0.1.json';
 
 interface QueueItem {
@@ -27,6 +29,7 @@ interface ReviewDetail {
     action: string;
     floor: string | null;
     rule_ids: string[];
+    rule_version?: string;
     approval_status: string;
   } | null;
   evidence: Array<{
@@ -37,6 +40,7 @@ interface ReviewDetail {
   limits: Array<{ code: string; text: string }>;
   clinician_summary_draft: string | null;
   decision_history: Array<Record<string, unknown>>;
+  tracking_flag?: TrackingTimeline['flag'];
   psychosocial_context: Array<Record<string, unknown>>;
   psychosocial_context_use: string;
   decision_record?: DecisionRecord | null;
@@ -378,6 +382,7 @@ export const ClinicianPortal: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+      <SimulationBanner text={SIMULATED_REVIEW_BANNER} />
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 pb-6 border-b border-[#E2ECF8]">
         <div>
           <span className="text-xs font-mono font-bold text-[#0066EE] bg-[#EBF3FF] px-2.5 py-0.5 rounded-full border border-[#BCD8FE]">
@@ -600,9 +605,19 @@ export const ClinicianPortal: React.FC = () => {
                   </strong>
                   <span className="block text-xs text-[#D92D20] font-medium mt-0.5">
                     {detail.triage_proposal?.approval_status ?? detail.draft_label}
+                    {detail.triage_proposal?.rule_version
+                      ? ` · ${detail.triage_proposal.rule_version}`
+                      : ''}
                   </span>
                 </div>
               </div>
+
+              {detail.tracking_flag && (
+                <DelayedFlagNote
+                  text={delayedFlagText(detail.tracking_flag)}
+                  stage={detail.tracking_flag.stage}
+                />
+              )}
 
               <p className="text-xs text-[#475467]">{detail.screening_notice}</p>
 
@@ -765,6 +780,49 @@ export const ClinicianPortal: React.FC = () => {
                 </div>
               )}
 
+              {detail.evidence.length > 0 && (
+                <div>
+                  <h3 className="text-xs font-bold text-[#0F172A] uppercase tracking-wide mb-2">
+                    Evidence status
+                  </h3>
+                  <ul className="space-y-1 text-xs text-[#64748B]">
+                    {detail.evidence.map((ev, index) => (
+                      <li key={`${ev.claim_id}-${index}`}>
+                        {ev.claim_id}: {ev.status} ·{' '}
+                        {ev.citation
+                          ? `${ev.citation.source_id} v${ev.citation.version}`
+                          : 'no verified source'}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {detail.decision_history.length > 0 && (
+                <div>
+                  <h3 className="text-xs font-bold text-[#0F172A] uppercase tracking-wide mb-2">
+                    Decision history · Mock
+                  </h3>
+                  <ul className="space-y-1 text-xs text-[#64748B]">
+                    {detail.decision_history.map((raw, index) => {
+                      const entry = raw as {
+                        decision?: string;
+                        case_version?: number;
+                        recorded_at?: string;
+                      };
+                      return (
+                        <li key={index}>
+                          {entry.decision ?? 'DECISION'} · v{entry.case_version ?? '?'}
+                          {entry.recorded_at
+                            ? ` · ${new Date(entry.recorded_at).toLocaleString()}`
+                            : ''}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
               {detail.decision_record && (
                 <details className="rounded-2xl border border-[#E2ECF8] p-5 text-xs text-[#475467]">
                   <summary className="cursor-pointer font-bold text-[#0F172A] uppercase tracking-wide">
@@ -839,6 +897,7 @@ export const ClinicianPortal: React.FC = () => {
 
               {/* Reviewer Decision Controls (APPROVE / EDIT / REQUEST_CLARIFICATION / REJECT) */}
               <div className="space-y-4 border-t border-[#E2ECF8] pt-5">
+                <SimulationBanner text={SIMULATED_REVIEW_BANNER} />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <label className="block text-xs font-bold text-[#0F172A]">
                     Optional note for this synthetic review

@@ -3,13 +3,14 @@ name: Web checks
 on:
   pull_request:
   push:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   web:
-    name: Type-check, build and lint
+    name: Type-check, build, test and lint
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,4 +25,7 @@ jobs:
       - run: npm ci
       - name: Type-check and build
         run: npm run build
-      - run: npm run lint
+      - name: Run unit and contract tests
+        run: npm test
+      - name: Lint
+        run: npm run lint

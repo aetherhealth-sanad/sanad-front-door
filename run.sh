@@ -13,15 +13,17 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_ROOT"
 
 # ------------------------------------------------------------------------------
-# Default Configuration & Credentials (Default password/key: 123456)
+# Default Local Configuration (AC-34.3: random local passwords, never printed)
 # ------------------------------------------------------------------------------
-export DEFAULT_PASSWORD="${DEFAULT_PASSWORD:-123456}"
-# Langfuse requires an admin password of at least 8 characters
-export LANGFUSE_ADMIN_PASSWORD="${LANGFUSE_ADMIN_PASSWORD:-12345678}"
+_gen_local_secret() {
+  openssl rand -base64 18 | tr -d '/+='
+}
+
+export LANGFUSE_ADMIN_PASSWORD="${LANGFUSE_ADMIN_PASSWORD:-$(_gen_local_secret)}"
 
 # Simulated Staff Console Passwords (demo-reviewer / demo-mock-facility)
-export SANAD_DEMO_REVIEWER_PASSWORD="${SANAD_DEMO_REVIEWER_PASSWORD:-$DEFAULT_PASSWORD}"
-export SANAD_DEMO_MOCK_FACILITY_PASSWORD="${SANAD_DEMO_MOCK_FACILITY_PASSWORD:-$DEFAULT_PASSWORD}"
+export SANAD_DEMO_REVIEWER_PASSWORD="${SANAD_DEMO_REVIEWER_PASSWORD:-$(_gen_local_secret)}"
+export SANAD_DEMO_MOCK_FACILITY_PASSWORD="${SANAD_DEMO_MOCK_FACILITY_PASSWORD:-$(_gen_local_secret)}"
 
 # Local SQLite Case Database
 export SANAD_DB_FILE="${SANAD_DB_FILE:-$REPO_ROOT/apps/api/sanad-dev.db}"
@@ -31,8 +33,8 @@ export SANAD_DATABASE_URL="${SANAD_DATABASE_URL:-sqlite:///$SANAD_DB_FILE}"
 export LANGFUSE_DIR="${LANGFUSE_DIR:-$HOME/langfuse}"
 export SANAD_LANGFUSE_ENABLED="${SANAD_LANGFUSE_ENABLED:-true}"
 export LANGFUSE_BASE_URL="${LANGFUSE_BASE_URL:-http://localhost:3100}"
-export LANGFUSE_PUBLIC_KEY="${LANGFUSE_PUBLIC_KEY:-pk-lf-$DEFAULT_PASSWORD}"
-export LANGFUSE_SECRET_KEY="${LANGFUSE_SECRET_KEY:-sk-lf-$DEFAULT_PASSWORD}"
+export LANGFUSE_PUBLIC_KEY="${LANGFUSE_PUBLIC_KEY:-pk-lf-local}"
+export LANGFUSE_SECRET_KEY="${LANGFUSE_SECRET_KEY:-sk-lf-$(_gen_local_secret)}"
 
 # Host & Port Settings
 export API_HOST="${API_HOST:-127.0.0.1}"
@@ -125,7 +127,7 @@ start_langfuse() {
     # Replace CHANGEME secrets with default password (123456), remap web port 3000 -> 3100,
     # and remap Postgres host port 5432 -> 5433 (and Redis 6379 -> 6380) to avoid host port conflicts
     sed -i.bak \
-      -e "s|CHANGEME|${DEFAULT_PASSWORD}|g" \
+      -e "s|CHANGEME|${LANGFUSE_ADMIN_PASSWORD}|g" \
       -e 's|"3000:3000"|"127.0.0.1:3100:3000"|g' \
       -e 's|^\( *- \)3000:3000|\1127.0.0.1:3100:3000|' \
       -e 's|127.0.0.1:5432:5432|127.0.0.1:5433:5432|g' \
@@ -159,8 +161,7 @@ EOF
     docker compose up -d
   )
   echo "[sanad] Langfuse containers started at ${LANGFUSE_BASE_URL}"
-  echo "        Login: admin@sanad.local / ${LANGFUSE_ADMIN_PASSWORD}"
-  echo "        Public Key: ${LANGFUSE_PUBLIC_KEY} | Secret Key: ${LANGFUSE_SECRET_KEY}"
+  echo "        Login: admin@sanad.local (password stored in environment / local compose)"
 }
 
 # ------------------------------------------------------------------------------
@@ -247,11 +248,10 @@ print_summary() {
   SQLite Database       : ${SANAD_DB_FILE}
   Langfuse UI           : ${LANGFUSE_BASE_URL}
 
-  Default Credentials (Password / Key: ${DEFAULT_PASSWORD}):
-  - Mock Reviewer       : username = demo-reviewer        | password = ${SANAD_DEMO_REVIEWER_PASSWORD}
-  - Mock Facility       : username = demo-mock-facility   | password = ${SANAD_DEMO_MOCK_FACILITY_PASSWORD}
-  - Langfuse Admin      : email    = admin@sanad.local    | password = ${DEFAULT_PASSWORD}
-  - Langfuse API Keys   : public   = ${LANGFUSE_PUBLIC_KEY}     | secret   = ${LANGFUSE_SECRET_KEY}
+  Local Staff Accounts (passwords saved in apps/api/.env; never printed):
+  - Mock Reviewer       : username = demo-reviewer
+  - Mock Facility       : username = demo-mock-facility
+  - Langfuse Admin      : email    = admin@sanad.local
 ================================================================================
 Press Ctrl+C to stop Backend and Frontend servers.
 EOF

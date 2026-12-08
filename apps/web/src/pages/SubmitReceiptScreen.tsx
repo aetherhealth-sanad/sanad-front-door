@@ -6,21 +6,22 @@ interface SubmitReceiptScreenProps {
   statusText?: string;
   onViewSummary: () => void;
   isReady?: boolean;
+  hasLabs?: boolean;
 }
-
-const PROCESSING_STAGES = [
-  { label: 'Safety thresholds verified', delay: 400 },
-  { label: 'Lifestyle factors evaluated', delay: 900 },
-  { label: 'Lab values cross-referenced', delay: 1500 },
-  { label: 'Generating confidential summary', delay: 2100 },
-];
 
 export const SubmitReceiptScreen: React.FC<SubmitReceiptScreenProps> = ({
   caseId,
   revision = 1,
   onViewSummary,
   isReady = false,
+  hasLabs = false,
 }) => {
+  const stages = [
+    { label: 'Safety checks verified', delay: 400 },
+    { label: 'Answers and lifestyle context checked', delay: 900 },
+    ...(hasLabs ? [{ label: 'Recorded lab values checked', delay: 1500 }] : []),
+    { label: 'Preparing your session summary', delay: hasLabs ? 2100 : 1500 },
+  ];
   const [internalStages, setInternalStages] = useState<number>(0);
 
   // Progressively reveal stages for visual engagement
@@ -28,7 +29,7 @@ export const SubmitReceiptScreen: React.FC<SubmitReceiptScreenProps> = ({
     if (isReady) return;
 
     const timers: ReturnType<typeof setTimeout>[] = [];
-    PROCESSING_STAGES.forEach((stage, idx) => {
+    stages.forEach((stage, idx) => {
       const t = setTimeout(() => {
         setInternalStages(v => Math.max(v, idx + 1));
       }, stage.delay);
@@ -36,13 +37,13 @@ export const SubmitReceiptScreen: React.FC<SubmitReceiptScreenProps> = ({
     });
 
     return () => timers.forEach(clearTimeout);
-  }, [isReady]);
+  }, [isReady, hasLabs]);
 
-  const visibleStages = isReady ? PROCESSING_STAGES.length : internalStages;
+  const visibleStages = isReady ? stages.length : internalStages;
 
   // Animated ring progress (SVG)
   const circumference = 2 * Math.PI * 20; // r=20
-  const progressFraction = isReady ? 1 : visibleStages / PROCESSING_STAGES.length;
+  const progressFraction = isReady ? 1 : visibleStages / stages.length;
   const strokeDashoffset = circumference * (1 - progressFraction);
 
   return (
@@ -128,7 +129,7 @@ export const SubmitReceiptScreen: React.FC<SubmitReceiptScreenProps> = ({
             Assessment stages
           </p>
 
-          {PROCESSING_STAGES.map((stage, idx) => {
+          {stages.map((stage, idx) => {
             const done = idx < visibleStages;
             const active = idx === visibleStages - 1 && !isReady;
 
@@ -193,7 +194,7 @@ export const SubmitReceiptScreen: React.FC<SubmitReceiptScreenProps> = ({
           </div>
           <div className="flex items-start gap-2">
             <span className="mt-0.5 w-1 h-1 rounded-full bg-[#829AB8] shrink-0" />
-            <span><strong className="text-[#4A6588]">Private session.</strong> Nothing has been sent anywhere. This runs locally on your device.</span>
+            <span><strong className="text-[#4A6588]">Private session.</strong> Your answers are checked by the Sanad service for this session.</span>
           </div>
         </div>
 

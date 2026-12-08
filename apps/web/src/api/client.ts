@@ -580,6 +580,15 @@ export const api = {
   confirmObservation: (caseId: string, observationId: string) =>
     patientPost<ObservationRecord>(`/cases/${caseId}/observations/${observationId}/confirm`),
   getPsychosocialQuestions: () => request<PsychosocialCatalogue>('/psychosocial/questions', {}, 'none'),
+  getCasePsychosocial: (caseId: string) =>
+    request<{
+      version: string;
+      answers: Array<{
+        question_id: string;
+        response_code: 'YES' | 'NO' | 'NOT_SURE' | null;
+        response_state: string;
+      }>;
+    }>(`/cases/${caseId}/psychosocial`),
   savePsychosocial: (caseId: string, answers: PsychosocialAnswer[]) =>
     request(`/cases/${caseId}/psychosocial`, { method: 'PUT', body: JSON.stringify({ answers }) }),
   getReport: (caseId: string) => request<ReportData>(`/cases/${caseId}/report`),

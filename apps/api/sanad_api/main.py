@@ -19,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 # Every model module is imported so that create_all knows every table.
 from sanad_api.audit import models as _audit_models  # noqa: F401
 from sanad_api.auth import models as _auth_models  # noqa: F401
-from sanad_api.auth.rate_limit import RateLimiter
+from sanad_api.auth.rate_limit import build_rate_limiter
 from sanad_api.auth.routes import router as auth_router
 from sanad_api.cases import models as _case_models  # noqa: F401
 from sanad_api.cases.routes import router as cases_router
@@ -107,6 +107,7 @@ def create_app(
     model_adapter: ModelAdapter | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
+    settings.validate_security()
     _configure_logging()
     catalogues = load_catalogues(settings.repo_root)
     model_adapter = model_adapter or build_model_adapter(settings)
@@ -114,14 +115,16 @@ def create_app(
         "model adapter: %s (%s)", model_adapter.provider, model_adapter.model_id
     )
     engine = make_engine(settings.database_url)
-    Base.metadata.create_all(engine)
+    if settings.schema_init != "skip":
+        Base.metadata.create_all(engine)
 
+    is_local = settings.env == "local"
     app = FastAPI(
         title="Sanad API",
         version="0.1.0",
         description=DESCRIPTION,
-        docs_url="/api/docs",
-        openapi_url="/api/openapi.json",
+        docs_url="/api/docs" if is_local else None,
+        openapi_url="/api/openapi.json" if is_local else None,
         redoc_url=None,
         lifespan=_lifespan,
     )
@@ -133,18 +136,37 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.rate_limiters = {
-        "cases": RateLimiter(settings.cases_per_minute_per_ip),
-        "login": RateLimiter(settings.logins_per_minute_per_ip),
+        "cases": build_rate_limiter(
+            settings.cases_per_minute_per_ip, "cases", settings.rate_limit_url
+        ),
+        "login": build_rate_limiter(
+            settings.logins_per_minute_per_ip, "login", settings.rate_limit_url
+        ),
+        "chat_interpret": build_rate_limiter(
+            settings.chat_interpret_per_minute_per_ip, "chat_interpret", settings.rate_limit_url
+        ),
+        "document": build_rate_limiter(
+            settings.document_per_minute_per_ip, "document", settings.rate_limit_url
+        ),
+        "review_requests": build_rate_limiter(
+            settings.review_requests_per_minute_per_ip,
+            "review_requests",
+            settings.rate_limit_url,
+        ),
+        "mock_referral": build_rate_limiter(
+            settings.referrals_per_minute_per_ip, "mock_referral", settings.rate_limit_url
+        ),
     }
     register_error_handlers(app)
     app.add_middleware(RequestContextMiddleware, telemetry=app.state.telemetry)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    if settings.allowed_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.allowed_origins),
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
 
     @app.get("/version", tags=["meta"])
     def version() -> dict[str, Any]:

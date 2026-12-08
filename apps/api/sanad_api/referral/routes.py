@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from sanad_api.audit.log import AuditType, record
 from sanad_api.auth.deps import AuthContext, require_patient
+from sanad_api.auth.rate_limit import rate_limited
 from sanad_api.cases.guards import Action, PatientCase, guard, patient_case
 from sanad_api.cases.state_machine import CaseEvent, transition
 from sanad_api.cases.views import state_view
@@ -151,7 +152,12 @@ def _denied(decision: GateDecision) -> ApiError:
     )
 
 
-@router.post("/cases/{case_id}/mock-referral", status_code=201, response_model=MockReferralOut)
+@router.post(
+    "/cases/{case_id}/mock-referral",
+    status_code=201,
+    response_model=MockReferralOut,
+    dependencies=[Depends(rate_limited("mock_referral"))],
+)
 def send_referral(
     body: MockReferralIn,
     pc: PatientCase = Depends(patient_case),

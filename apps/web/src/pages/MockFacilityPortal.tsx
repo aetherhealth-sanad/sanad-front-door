@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
+import { SimulationBanner } from '../components/SimulationBanner';
+import { MOCK_FACILITY_BANNER } from './reviewFlowModel';
 
 type ReferralItem = {
   referral_id: string;
@@ -23,6 +25,7 @@ type ReferralDetail = {
     event_id: string;
     mock_status: string;
     reason_code: string | null;
+    mock_appointment: { starts_at: string; label: string } | null;
     occurred_at: string;
     is_mock: boolean;
   }>;
@@ -239,7 +242,8 @@ export const MockFacilityPortal: React.FC = () => {
 
   if (!authenticated) {
     return (
-      <div className="max-w-md mx-auto px-4 py-16">
+      <div className="max-w-md mx-auto px-4 py-16 space-y-4">
+        <SimulationBanner text={MOCK_FACILITY_BANNER} />
         <div className="medical-card bg-white p-8 sm:p-10 rounded-3xl border border-[#E2ECF8] shadow-xl space-y-4">
           <span className="text-xs font-mono font-bold text-[#0066EE] bg-[#EBF3FF] px-2.5 py-0.5 rounded-full border border-[#BCD8FE]">
             FACILITY ACCESS
@@ -297,6 +301,7 @@ export const MockFacilityPortal: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+      <SimulationBanner text={MOCK_FACILITY_BANNER} />
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 pb-6 border-b border-[#E2ECF8]">
         <div>
           <span className="text-xs font-mono font-bold text-[#0066EE] bg-[#EBF3FF] px-2.5 py-0.5 rounded-full border border-[#BCD8FE]">
@@ -445,7 +450,11 @@ export const MockFacilityPortal: React.FC = () => {
                       >
                         <strong className="text-[#0F172A] font-semibold">{event.mock_status}</strong> ·{' '}
                         {new Date(event.occurred_at).toLocaleString()}
-                        {event.reason_code ? ` · ${event.reason_code}` : ''} · Mock
+                        {event.reason_code ? ` · ${event.reason_code}` : ''}
+                        {event.mock_appointment
+                          ? ` · ${event.mock_appointment.label} (${new Date(event.mock_appointment.starts_at).toLocaleString()})`
+                          : ''}{' '}
+                        · Mock
                       </li>
                     ))}
                   </ol>

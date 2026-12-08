@@ -15,5 +15,6 @@ RUN npm run build
 FROM nginx:1.27-alpine
 COPY apps/web/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
-ENV API_HOST=sanad-api
+ENV API_HOST=sanad-api \
+    TRUSTED_PROXY_CIDR=10.0.0.0/8
 EXPOSE 80

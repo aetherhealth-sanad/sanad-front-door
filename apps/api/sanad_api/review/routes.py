@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from sanad_api.audit.log import AuditType, deny_transition, record
 from sanad_api.auth.deps import AuthContext, require_reviewer
+from sanad_api.auth.rate_limit import rate_limited
 from sanad_api.cases.guards import Action, PatientCase, guard
 from sanad_api.cases.models import Case
 from sanad_api.cases.state_machine import CaseEvent, CaseState, transition
@@ -77,7 +78,12 @@ class ReviewRequestOut(BaseModel):
     state: CaseStateOut
 
 
-@router.post("/cases/{case_id}/review-requests", status_code=201, response_model=ReviewRequestOut)
+@router.post(
+    "/cases/{case_id}/review-requests",
+    status_code=201,
+    response_model=ReviewRequestOut,
+    dependencies=[Depends(rate_limited("review_requests"))],
+)
 def send_for_review(
     body: ReviewRequestIn,
     response: Response,

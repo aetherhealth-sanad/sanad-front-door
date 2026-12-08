@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import {
   api,
   ApiRequestError,
@@ -21,8 +21,13 @@ import { ResultScreen } from './pages/ResultScreen';
 import { ReferralScreen } from './pages/ReferralScreen';
 import { TrackingScreen } from './pages/TrackingScreen';
 import { EducationScreen } from './pages/EducationScreen';
-import { ClinicianPortal } from './pages/ClinicianPortal';
-import { MockFacilityPortal } from './pages/MockFacilityPortal';
+// AC-35.8: lazy-load staff portals so patients do not download them on first load.
+const ClinicianPortal = lazy(() =>
+  import('./pages/ClinicianPortal').then(m => ({ default: m.ClinicianPortal })),
+);
+const MockFacilityPortal = lazy(() =>
+  import('./pages/MockFacilityPortal').then(m => ({ default: m.MockFacilityPortal })),
+);
 import { StepProgress } from './components/StepProgress';
 import {
   SessionDashboard,
@@ -113,11 +118,28 @@ export function App() {
       api.getQuestions(caseId).catch(() => null),
       api.getObservations(caseId).catch(() => null),
       api.getPsychosocialQuestions().catch(() => null),
-    ]).then(([questionsRes, obsRes, psychRes]) => {
+      api.getCasePsychosocial(caseId).catch(() => null),
+    ]).then(([questionsRes, obsRes, psychRes, savedPsychRes]) => {
       if (!mounted) return;
       if (questionsRes) setQuestions(questionsRes.questions);
       if (obsRes) setObservations(obsRes.observations);
       if (psychRes) setPsychQuestions(psychRes.questions);
+      // AC-33.7: hydrate saved psychosocial wellbeing answers so the review screen shows them.
+      if (savedPsychRes) {
+        const mapped: Record<string, string> = {};
+        for (const item of savedPsychRes.answers) {
+          if (item.response_state === 'KNOWN_POSITIVE' || item.response_code === 'YES') {
+            mapped[item.question_id] = 'Yes';
+          } else if (item.response_state === 'KNOWN_NEGATIVE' || item.response_code === 'NO') {
+            mapped[item.question_id] = 'No';
+          } else if (item.response_state === 'UNKNOWN' || item.response_code === 'NOT_SURE') {
+            mapped[item.question_id] = 'Not sure';
+          } else if (item.response_state === 'DECLINED') {
+            mapped[item.question_id] = 'Prefer not to answer';
+          }
+        }
+        setPsychAnswers(mapped);
+      }
     });
 
     return () => {
@@ -412,8 +434,16 @@ export function App() {
             <a href="/urgent.html" className="ml-4 underline text-sm">Emergency Care</a>
           </section>
         )}
-        {!restoring && !restoreError && currentRole === 'clinician' && <ClinicianPortal />}
-        {!restoring && !restoreError && currentRole === 'facility' && <MockFacilityPortal />}
+        {!restoring && !restoreError && currentRole === 'clinician' && (
+          <Suspense fallback={<div className="p-12 text-center text-sm text-[#4A6588]">Loading Reviewer console…</div>}>
+            <ClinicianPortal />
+          </Suspense>
+        )}
+        {!restoring && !restoreError && currentRole === 'facility' && (
+          <Suspense fallback={<div className="p-12 text-center text-sm text-[#4A6588]">Loading Mock Facility console…</div>}>
+            <MockFacilityPortal />
+          </Suspense>
+        )}
 
         {!restoring && !restoreError && currentRole === 'patient' && (
           /* Page transition wrapper */
@@ -525,6 +555,7 @@ export function App() {
                   <SubmitReceiptScreen
                     caseId={caseId}
                     isReady={receiptReady}
+                    hasLabs={observations.length > 0}
                     onViewSummary={() => navigateTo('/result')}
                   />
                 )}

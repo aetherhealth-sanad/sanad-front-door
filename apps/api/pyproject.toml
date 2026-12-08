@@ -35,6 +35,7 @@ dev = [
     # RF-29 / T-60 tests read synthetic lab report PDFs. reportlab only draws test documents.
     "pdfplumber>=0.11",
     "reportlab>=4.2",
+    "numpy>=2",
 ]
 # RF-29, T-60, CC-021 (PROPOSED): reads the text layer of a synthetic lab report PDF. No
 # endpoint uses it yet.

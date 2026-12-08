@@ -38,10 +38,20 @@ class UTCDateTime(TypeDecorator[datetime]):
 def make_engine(database_url: str) -> Engine:
     if not database_url.startswith("sqlite"):
         if os.environ.get("VERCEL"):
-            # Serverless instances must not hold idle connection pools open, and disabling
-            # psycopg prepared statements keeps Supabase Transaction Pooler (port 6543) safe.
+            # AC-35.5 / AC-35.6: Under Vercel Fluid compute, reuse a small pool through the
+            # transaction pooler with prepare_threshold=None. Set SANAD_DB_POOL=null to fall back
+            # to NullPool if stale connections appear.
             connect_args = {"prepare_threshold": None} if "+psycopg" in database_url else {}
-            return create_engine(database_url, poolclass=NullPool, connect_args=connect_args)
+            if os.environ.get("SANAD_DB_POOL", "").strip().lower() == "null":
+                return create_engine(database_url, poolclass=NullPool, connect_args=connect_args)
+            return create_engine(
+                database_url,
+                pool_size=2,
+                max_overflow=2,
+                pool_pre_ping=True,
+                pool_recycle=300,
+                connect_args=connect_args,
+            )
         return create_engine(database_url)
     engine = create_engine(database_url, connect_args={"check_same_thread": False, "timeout": 15})
 
