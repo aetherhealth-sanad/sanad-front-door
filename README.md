@@ -441,10 +441,12 @@ These roles still need AI/ML confirmation, and each can be replaced by a simpler
 | **Navigation** | Suggests the care type and handles mock referrals through gated tools. | Backend checks consent and approval. Does not pick hospitals or specialties on its own. |
 | **Clinician (human)** | Approves, edits, rejects or requests clarification. | Role-checked at the backend, audit-logged and versioned. |
 
-## Proposed architecture
+## Proposed and implemented architecture
 
 > [!NOTE]
 > **Azure is a proposal, not a final decision** (`TECH_TBD`). Region, quota and Arabic support are unconfirmed, so rules and workflow must not be locked to one provider: the LLM and search services must be replaceable, and the demo must have a safe fallback path.
+
+### Target architecture
 
 ```mermaid
 flowchart LR
@@ -459,6 +461,26 @@ flowchart LR
     A --> P["Navigation events<br/>source-labelled"]
     A --> C[("Case store<br/>synthetic only")]
     M["Audit + monitoring"] -.-> A
+```
+
+### Current implemented source architecture
+
+```mermaid
+flowchart LR
+    WEB["apps/web (React + TypeScript + Vite)<br/>Patient views + lazy ClinicianPortal & MockFacilityPortal<br/>sw.js + offline urgent.html"]
+    PROXY["Same-origin proxy<br/>vercel.json (Fluid) or nginx / Vite dev"]
+    ENTRY["api/index.py (Vercel) or Uvicorn<br/>Parallel Azure Key Vault fetch (ClientSecretCredential)"]
+    API["apps/api/sanad_api (FastAPI)<br/>RequestContextMiddleware (CSP, no-store, Server-Timing)<br/>State machine, Consent, Gatekeeper, evaluate_gate"]
+    DATA["rules/*.json · catalogue/*.json<br/>schemas/ · data/synthetic/ · knowledge/passages.v0.1.json"]
+    STORE[("SQLite (local/container)<br/>or Supabase PostgreSQL (:6543, QueuePool)")]
+    MODEL["ModelAdapter port (disabled by default)<br/>AzureOpenAIAdapter or LayaLocalAdapter<br/>after S0b emergency scan & PII guardrail"]
+    OBS["Optional Langfuse (metadata only)<br/>& apps/knowledge MCP (authoring-only)"]
+
+    WEB -->|"/api/* & /version"| PROXY --> ENTRY --> API
+    API --> DATA
+    API --> STORE
+    API -.->|"SANAD_MODEL_PROVIDER"| MODEL
+    API -.->|"SANAD_LANGFUSE_ENABLED"| OBS
 ```
 
 Main rules of the design:
@@ -516,19 +538,28 @@ Rows from different sources are never joined into one "patient". The SEED-ML bas
 
 ```text
 sanad-front-door/
-├── apps/api/                   # Python/FastAPI backend and pytest suite
-├── apps/knowledge/             # Authoring-only, read-only knowledge MCP server
-├── catalogue/                  # Consent, question, lab and Mock facility catalogues
+├── api/                        # Vercel Python Serverless entrypoint (reads Azure Key Vault)
+├── apps/
+│   ├── api/                    # Python/FastAPI backend and pytest suite
+│   ├── web/                    # React/TypeScript patient, Mock Reviewer & Mock Facility UI + sw.js
+│   └── knowledge/              # Authoring-only, read-only knowledge MCP server
+├── catalogue/                  # Consent, question, lab, psychosocial, OCR and Mock facility catalogues
 ├── data/synthetic/             # Synthetic assessment fixtures only
 ├── docs/images/                # Patient flow diagram (SVG)
-├── eval/golden/                # Deterministic rule-conformance cases
+├── eval/golden/                # Deterministic rule-conformance and model evaluation cases
+├── knowledge/                  # Curated passages and knowledge migration SQL
 ├── rules/                      # Versioned draft rules (CLINICAL_TBD)
 ├── schemas/                    # Closed synthetic upload schema
-├── specs/                      # BRD/PRD v0.4, workflow, and API/spec documents
+├── scripts/                    # Security smoke and helper scripts
+├── specs/                      # BRD/PRD v0.4, workflow, deployment, latency & API/spec documents
+├── DEPLOYMENT.md               # Local, Docker, Vercel and Azure Container Apps deployment guide
+├── RUNBOOK.md                  # Local API/web setup and manual deploy steps
 └── README.md
 ```
 
-There is no `apps/web`, production FHIR exporter, model integration, outbound referral transport or live provider integration in the current source tree.
+Deployment & operations guides: [DEPLOYMENT.md](DEPLOYMENT.md), [RUNBOOK.md](RUNBOOK.md), [specs/vercel-guide.md](specs/vercel-guide.md), [specs/azure-container.md](specs/azure-container.md), [specs/azure-key-vault.md](specs/azure-key-vault.md), and [specs/azure-latency-improve.md](specs/azure-latency-improve.md).
+
+Production FHIR export/validation, real hospital/EHR integrations, and outbound referral transport remain unimplemented in the current source tree.
 
 The API includes consent-guarded assessment, review and Mock referral flows; an optional psychosocial capture endpoint with explicit `PATIENT_REPORTED`/`UNVERIFIED` provenance; and session-scoped navigation acknowledgement, self-reported progress and barrier endpoints. Psychosocial responses are stored separately from the clinical facts used by rules and cannot change triage. Navigation funnel reporting is reviewer-only and reports verified care as `NOT_AVAILABLE`.
 
