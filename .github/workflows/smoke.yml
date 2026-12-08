@@ -11,7 +11,7 @@ jobs:
     if: github.event.deployment_status.state == 'success'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Smoke test deployed URL (T6.28 / T6.16)
         env:
           BASE_URL: ${{ github.event.deployment_status.environment_url }}
