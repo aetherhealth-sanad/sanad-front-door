@@ -23,7 +23,7 @@ azure = [
 ]
 # RF-25, CC-015: only needed when SANAD_MODEL_PROVIDER=laya_local. Pulls torch and transformers.
 decision = [
-    "laya>=0.4.31,<0.5",
+    "laya>=0.4.31,<0.6",
 ]
 dev = [
     "pytest>=8",
