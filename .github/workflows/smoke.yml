@@ -1,0 +1,21 @@
+name: Smoke test deployment
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smoke test deployed URL (T6.28 / T6.16)
+        env:
+          BASE_URL: ${{ github.event.deployment_status.environment_url }}
+        run: |
+          curl -fsS "$BASE_URL/version"
+          curl -fsS "$BASE_URL/urgent.html" > /dev/null
+          bash ./scripts/security-smoke.sh "$BASE_URL"

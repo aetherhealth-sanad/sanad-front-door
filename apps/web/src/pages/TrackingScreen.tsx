@@ -22,8 +22,12 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({
   const refresh = async () => {
     setError(null);
     try {
-      setTracking(await api.getTracking(caseId));
-      const state = await api.getCaseState(caseId);
+      // AC-35.9: fetch tracking timeline and case state in parallel.
+      const [timeline, state] = await Promise.all([
+        api.getTracking(caseId),
+        api.getCaseState(caseId),
+      ]);
+      setTracking(timeline);
       if (state.route !== '/tracking') onRouteChange(state.route);
     } catch (err) {
       setError(

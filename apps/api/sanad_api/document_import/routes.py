@@ -19,6 +19,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
+from sanad_api.auth.rate_limit import rate_limited
 from sanad_api.cases.guards import Action, PatientCase, guard
 from sanad_api.clock import Clock
 from sanad_api.deps import get_clock
@@ -59,7 +60,10 @@ def _extract_in_worker(
     return draft.to_json()
 
 
-@router.post("/cases/{case_id}/profile/document")
+@router.post(
+    "/cases/{case_id}/profile/document",
+    dependencies=[Depends(rate_limited("document"))],
+)
 async def read_synthetic_lab_report(
     request: Request,
     pc: PatientCase = Depends(guard(Action.ENTER_OBSERVATION)),

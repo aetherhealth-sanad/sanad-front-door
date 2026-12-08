@@ -59,8 +59,23 @@ def _bool_env(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+DENIED_STAFF_PASSWORDS = frozenset({"123456", "12345678", "password", "changeme"})
+MIN_NON_LOCAL_PASSWORD_LEN = 16
+
+
+def _origins(env: Mapping[str, str], name: str) -> tuple[str, ...]:
+    raw = _str(env, name)
+    if not raw:
+        return ()
+    return tuple(item.strip() for item in raw.split(",") if item.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
+    env: str = "local"  # AC-34.3/34.4: "local", "preview", or "production"
+    allowed_origins: tuple[str, ...] = ()  # AC-34.1: empty means same-origin only
+    rate_limit_url: str | None = None  # AC-34.5: optional shared store URL (e.g. redis://)
+    schema_init: str = "auto"  # AC-35.4: set "skip" when migrations run in CD
     database_url: str = "sqlite:///./sanad-dev.db"
     repo_root: Path = field(default_factory=_repo_root)
     commit_sha: str = "dev"
@@ -76,6 +91,10 @@ class Settings:
     mock_facility_password: str | None = field(default=None, repr=False)
     cases_per_minute_per_ip: int = 30
     logins_per_minute_per_ip: int = 10
+    chat_interpret_per_minute_per_ip: int = 60
+    document_per_minute_per_ip: int = 20
+    review_requests_per_minute_per_ip: int = 20
+    referrals_per_minute_per_ip: int = 20
     # Observability is explicitly opt-in; never infer enablement from credentials alone.
     langfuse_enabled: bool = False
     langfuse_base_url: str | None = None
@@ -108,6 +127,10 @@ class Settings:
         env = read_env(env_file)
         root = _str(env, "SANAD_REPO_ROOT")
         return cls(
+            env=(_str(env, "SANAD_ENV") or cls.env).strip().lower(),
+            allowed_origins=_origins(env, "SANAD_ALLOWED_ORIGINS"),
+            rate_limit_url=_str(env, "SANAD_RATE_LIMIT_URL"),
+            schema_init=(_str(env, "SANAD_SCHEMA_INIT") or cls.schema_init).strip().lower(),
             database_url=_str(env, "SANAD_DATABASE_URL") or cls.database_url,
             repo_root=Path(root) if root else _repo_root(),
             commit_sha=_str(env, "SANAD_COMMIT_SHA") or cls.commit_sha,
@@ -126,6 +149,22 @@ class Settings:
             ),
             logins_per_minute_per_ip=_int(
                 env, "SANAD_LOGINS_PER_MINUTE_PER_IP", cls.logins_per_minute_per_ip
+            ),
+            chat_interpret_per_minute_per_ip=_int(
+                env,
+                "SANAD_CHAT_INTERPRET_PER_MINUTE_PER_IP",
+                cls.chat_interpret_per_minute_per_ip,
+            ),
+            document_per_minute_per_ip=_int(
+                env, "SANAD_DOCUMENT_PER_MINUTE_PER_IP", cls.document_per_minute_per_ip
+            ),
+            review_requests_per_minute_per_ip=_int(
+                env,
+                "SANAD_REVIEW_REQUESTS_PER_MINUTE_PER_IP",
+                cls.review_requests_per_minute_per_ip,
+            ),
+            referrals_per_minute_per_ip=_int(
+                env, "SANAD_REFERRALS_PER_MINUTE_PER_IP", cls.referrals_per_minute_per_ip
             ),
             model_provider=_str(env, "SANAD_MODEL_PROVIDER") or cls.model_provider,
             azure_openai_endpoint=_str(env, "SANAD_AZURE_OPENAI_ENDPOINT"),
@@ -154,3 +193,19 @@ class Settings:
             langfuse_public_key=os.environ.get("LANGFUSE_PUBLIC_KEY") or None,
             langfuse_secret_key=os.environ.get("LANGFUSE_SECRET_KEY") or None,
         )
+
+    def validate_security(self) -> None:
+        """AC-34.3: non-local deployments refuse weak, empty, or denied staff passwords."""
+        if self.env == "local":
+            return
+        for name, value in (
+            ("SANAD_DEMO_REVIEWER_PASSWORD", self.reviewer_password),
+            ("SANAD_DEMO_MOCK_FACILITY_PASSWORD", self.mock_facility_password),
+        ):
+            if not value or len(value) < MIN_NON_LOCAL_PASSWORD_LEN:
+                raise ValueError(
+                    f"{name} must be set and at least {MIN_NON_LOCAL_PASSWORD_LEN} characters "
+                    f"when SANAD_ENV={self.env}"
+                )
+            if value.strip().lower() in DENIED_STAFF_PASSWORDS:
+                raise ValueError(f"{name} uses a denied default password")

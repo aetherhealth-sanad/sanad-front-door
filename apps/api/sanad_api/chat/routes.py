@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from sanad_api.audit.log import AuditType, record
+from sanad_api.auth.rate_limit import rate_limited
 from sanad_api.cases.guards import Action, PatientCase, guard
 from sanad_api.cases.state_machine import CaseEvent, transition
 from sanad_api.cases.views import state_view
@@ -217,7 +218,11 @@ def _out(
     }
 
 
-@router.post("/cases/{case_id}/chat/interpret", response_model=InterpretOut)
+@router.post(
+    "/cases/{case_id}/chat/interpret",
+    response_model=InterpretOut,
+    dependencies=[Depends(rate_limited("chat_interpret"))],
+)
 def interpret_text(
     body: InterpretIn,
     request: Request,

@@ -28,7 +28,7 @@ interface ReviewProfileScreenProps {
   error?: string | null;
 }
 
-// Categorization helper for catalogue questions into the 6 UX-flow sections
+// AC-33.5: Categorization helper for catalogue questions into the 6 UX-flow sections
 function categorizeQuestion(questionId: string, conceptCode: string = ''): string {
   const code = (questionId + ' ' + conceptCode).toLowerCase();
   if (code.includes('age') || code.includes('dob') || code.includes('birth')) {
@@ -37,13 +37,18 @@ function categorizeQuestion(questionId: string, conceptCode: string = ''): strin
   if (
     code.includes('steroid') ||
     code.includes('medication') ||
+    code.includes('medicine') ||
     code.includes('testosterone') ||
     code.includes('chemo')
   ) {
     return 'medications';
   }
   if (
+    code.includes('bmi') ||
+    code.includes('body_fat') ||
+    code.includes('training') ||
     code.includes('smoke') ||
+    code.includes('smoking') ||
     code.includes('tobacco') ||
     code.includes('alcohol') ||
     code.includes('heat') ||
@@ -53,6 +58,23 @@ function categorizeQuestion(questionId: string, conceptCode: string = ''): strin
   }
   return 'history';
 }
+
+const HUMAN_CHOICE_LABELS: Record<string, string> = {
+  NONE: 'None',
+  REGULAR: 'Yes, regularly',
+  OCCASIONAL: 'Sometimes',
+};
+
+const HUMAN_SOURCE_LABELS: Record<string, string> = {
+  PATIENT_REPORTED: 'You told us',
+  SYNTHETIC_FIXTURE: 'Sample profile',
+  USER_UPLOADED: 'Uploaded summary',
+};
+
+const HUMAN_TEMPORAL_LABELS: Record<string, string> = {
+  CURRENT: 'currently',
+  PAST: 'in the past',
+};
 
 export const ReviewProfileScreen: React.FC<ReviewProfileScreenProps> = ({
   caseId,
@@ -99,14 +121,30 @@ export const ReviewProfileScreen: React.FC<ReviewProfileScreenProps> = ({
   const factSummary = (item: PatientReviewItem) => {
     if (!item.facts.length) return 'Not answered';
     return item.facts.map(f => {
-      const value = f.state === 'UNKNOWN' ? 'Not sure'
-        : f.state === 'DECLINED' ? 'Prefer not to answer'
-        : String(f.value ?? 'Not recorded');
-      return `${value}${f.unit ? ` ${f.unit}` : ''}${f.temporal_status ? ` (${f.temporal_status})` : ''}`;
+      let value: string;
+      if (f.state === 'UNKNOWN') {
+        value = 'Not sure';
+      } else if (f.state === 'DECLINED') {
+        value = 'Prefer not to answer';
+      } else if (f.value === true) {
+        value = 'Yes';
+      } else if (f.value === false) {
+        value = 'No';
+      } else if (typeof f.value === 'string' && HUMAN_CHOICE_LABELS[f.value]) {
+        value = HUMAN_CHOICE_LABELS[f.value];
+      } else {
+        value = String(f.value ?? 'Not recorded');
+      }
+      const temporal = f.temporal_status
+        ? ` (${HUMAN_TEMPORAL_LABELS[f.temporal_status] ?? f.temporal_status})`
+        : '';
+      return `${value}${f.unit ? ` ${f.unit}` : ''}${temporal}`;
     }).join(' | ');
   };
   const factSources = (item: PatientReviewItem) =>
-    item.facts.length ? [...new Set(item.facts.map(f => f.source_type))].join(', ') : 'Not recorded';
+    item.facts.length
+      ? [...new Set(item.facts.map(f => HUMAN_SOURCE_LABELS[f.source_type] ?? f.source_type))].join(', ')
+      : 'Not recorded';
 
   const saveReviewAnswer = async (answer: IntakeAnswer) => {
     setSavingId(answer.question_id);
@@ -552,30 +590,42 @@ Some profile questions have not been answered. The backend will determine whethe
             ← Return to questions
           </button>
 
-          <button
-            type="button"
-            disabled={!acknowledged || isSubmitting || savingId !== null || editingId !== null || Boolean(saveError)}
-            onClick={onSubmitAssessment}
-            className={`btn-pill-primary px-8 py-3.5 rounded-full text-sm font-bold text-white shadow-md flex items-center justify-center gap-2 ${
-              acknowledged && !isSubmitting && savingId === null && editingId === null && !saveError
-                ? 'cursor-pointer'
-                : 'opacity-50 cursor-not-allowed'
-            }`}
-          >
-            {isSubmitting ? (
-              <span className="flex items-center gap-2">
-                <span className="spinner spinner-sm spinner-white" />
-                <span>Submitting assessment…</span>
-              </span>
-            ) : (
-              <>
-                <span>Submit Assessment</span>
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                </svg>
-              </>
+          <div className="flex flex-col items-stretch sm:items-end gap-1.5">
+            <button
+              type="button"
+              disabled={!acknowledged || isSubmitting || savingId !== null || editingId !== null || Boolean(saveError)}
+              onClick={onSubmitAssessment}
+              className={`btn-pill-primary px-8 py-3.5 rounded-full text-sm font-bold text-white shadow-md flex items-center justify-center gap-2 ${
+                acknowledged && !isSubmitting && savingId === null && editingId === null && !saveError
+                  ? 'cursor-pointer'
+                  : 'opacity-50 cursor-not-allowed'
+              }`}
+            >
+              {isSubmitting ? (
+                <span className="flex items-center gap-2">
+                  <span className="spinner spinner-sm spinner-white" />
+                  <span>Submitting assessment…</span>
+                </span>
+              ) : (
+                <>
+                  <span>Submit Assessment</span>
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                  </svg>
+                </>
+              )}
+            </button>
+            {!acknowledged && !isSubmitting && (
+              <p data-testid="submit-disabled-reason" className="text-xs text-[#B54708] font-medium">
+                Check the box above to confirm you reviewed your answers before submitting.
+              </p>
             )}
-          </button>
+            {acknowledged && editingId !== null && (
+              <p data-testid="submit-disabled-reason" className="text-xs text-[#B54708] font-medium">
+                Save or cancel your open edit before submitting.
+              </p>
+            )}
+          </div>
         </div>
 
         <p className="text-[11px] text-[#64748B] leading-relaxed">
